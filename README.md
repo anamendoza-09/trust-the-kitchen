@@ -4,7 +4,7 @@
 
 The Problem. Apps like Google Maps and Beli tell you where the food is good. They don't tell you in much detail whether the kitchen is clean. New York City inspects every restaurant and publishes the results, but the records are hard to read: one row per violation, with codes like 04L and long inspector wording.
 
-Who will use it. Anyone deciding where to eat in New York City, whether they live there or are visiting. The person outside this course who will try it is [NAME], a [friend / colleague] who [lives in / often visits] New York.
+Who will use it. Anyone deciding where to eat in New York City, whether they live there or are visiting. The person outside this course who will try it is Jose Salazar, a friend who often visits New York.
 
 What they type and what they see. They type a sentence such as "Sushi in the East Village, nothing with mice or roaches in the last two years." They see the filters the app read from that sentence (which they can adjust), a table and bar chart of matching restaurants with no violations of those kinds, ranked by their latest inspection score and letter grade, and a chart of the problems inspectors found most often for that cuisine and area. They can pick one restaurant to see its inspection history.
 

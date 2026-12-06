@@ -1,8 +1,18 @@
-# Your project's name
+# trust-the-kitchen
 
 ## The Plan
 
-Write your plan here and commit it before any code.
+The Problem. Apps like Google Maps and Beli tell you where the food is good. They don't tell you in much detail whether the kitchen is clean. New York City inspects every restaurant and publishes the results, but the records are hard to read: one row per violation, with codes like 04L and long inspector wording.
+
+Who will use it. Anyone deciding where to eat in New York City, whether they live there or are visiting. The person outside this course who will try it is [NAME], a [friend / colleague] who [lives in / often visits] New York.
+
+What they type and what they see. They type a sentence such as "Sushi in the East Village, nothing with mice or roaches in the last two years." They see the filters the app read from that sentence (which they can adjust), a table and bar chart of matching restaurants with no violations of those kinds, ranked by their latest inspection score and letter grade, and a chart of the problems inspectors found most often for that cuisine and area. They can pick one restaurant to see its inspection history.
+
+Real data. The real data is the NYC Department of Health's Restaurant Inspection Results from NYC Open Data (https://data.cityofnewyork.us/Health/DOHMH-New-York-City-Restaurant-Inspection-Results/43nn-pn8j). It has one row for each violation cited at each inspection. A Python script downloads the last three years through the dataset's API.
+
+Tables and how they connect. The answer comes from four tables built from that download: restaurants (one row per restaurant), inspections (one row per inspection, linked to restaurants by the restaurant ID camis), violations (one row per violation, linked to inspections by inspection_id) and violation_types (one row per violation code, linked to violations by violation_code, with a plain category such as "Pests"). The main query joins all four to find restaurants in the chosen area and cuisine that had no violations in the categories the user wants to avoid.
+
+The AI step. A model reads the user's sentence and turns it into the search filters: borough, ZIP codes for the neighborhood named, a cuisine from the dataset's list, the problem categories to avoid and how far back to look. People say "mice" or "near Union Square", while the data uses violation codes, cuisine labels and ZIP codes, so the model translates between them. The app checks every value the model returns against the database and drops anything that isn't there. A second AI call explains one restaurant's inspection history in two or three plain sentences.
 
 ## How to use it
 

@@ -9,6 +9,5 @@ dependencies = [
     "duckdb>=1.5.6",
     "marimo[recommended]",
     "polars>=1.44.2",
-    "python-dotenv",
     "requests",
 ]

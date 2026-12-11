@@ -16,9 +16,7 @@ def _():
     import marimo as mo
     import polars as pl
     import requests
-    from dotenv import load_dotenv
 
-    load_dotenv()
     return alt, date, duckdb, json, mo, os, pl, re, requests, timedelta
 
 

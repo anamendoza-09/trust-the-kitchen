@@ -257,17 +257,29 @@ def _(TABLES_SQL, category_sql, database, duckdb, source):
                 FROM raw
                 GROUP BY camis
             ) AS r
-            LEFT JOIN (
+                        LEFT JOIN (
+                -- Each restaurant's latest scored inspection. The date, score and grade all come
+                -- from that one inspection, so a score is never shown next to an older grade.
                 SELECT
                     camis,
-                    MAX(inspection_date) AS latest_inspection,
-                    arg_max(score, inspection_date) AS latest_score,
-                    arg_max(grade, inspection_date) FILTER (WHERE grade IS NOT NULL) AS latest_grade
-                FROM inspection_rows
-                WHERE score IS NOT NULL
-                GROUP BY camis
+                    inspection_date AS latest_inspection,
+                    score AS latest_score,
+                    grade AS latest_grade
+                FROM (
+                    SELECT
+                        camis,
+                        inspection_date,
+                        score,
+                        grade,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY camis
+                            ORDER BY inspection_date DESC, inspection_id DESC
+                        ) AS newest_first
+                    FROM inspection_rows
+                    WHERE score IS NOT NULL
+                )
+                WHERE newest_first = 1
             ) AS s ON s.camis = r.camis
-        """)
 
         _con.execute(f"""
             INSERT INTO violation_types

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.14.*"
 
 [[package]]
@@ -889,14 +889,20 @@ name = "project"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "altair" },
+    { name = "duckdb" },
     { name = "marimo", extra = ["recommended"] },
+    { name = "polars" },
     { name = "python-dotenv" },
     { name = "requests" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "altair", specifier = ">=6.3.0" },
+    { name = "duckdb", specifier = ">=1.5.6" },
     { name = "marimo", extras = ["recommended"] },
+    { name = "polars", specifier = ">=1.44.2" },
     { name = "python-dotenv" },
     { name = "requests" },
 ]

@@ -280,7 +280,7 @@ def _(TABLES_SQL, category_sql, database, duckdb, source):
                 )
                 WHERE newest_first = 1
             ) AS s ON s.camis = r.camis
-
+        """)
         _con.execute(f"""
             INSERT INTO violation_types
             SELECT

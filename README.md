@@ -14,6 +14,55 @@ Tables and how they connect. The answer comes from four tables built from that d
 
 The AI step. A model reads the user's sentence and turns it into the search filters: borough, ZIP codes for the neighborhood named, a cuisine from the dataset's list, the problem categories to avoid and how far back to look. People say "mice" or "near Union Square", while the data uses violation codes, cuisine labels and ZIP codes, so the model translates between them. The app checks every value the model returns against the database and drops anything that isn't there. A second AI call explains one restaurant's inspection history in two or three plain sentences.
 
+## The Database
+
+`db/build.py` builds `db/database.duckdb` from `db/data/inspections.parquet`. The database file is not in this repository; build it with `uv run python db/build.py`. To see the tables, their keys, their row counts and a row the keys refuse, open the build notebook with `uv run marimo edit db/build.py`.
+
+```mermaid
+erDiagram
+    restaurants ||--o{ inspections : "is inspected in"
+    inspections ||--o{ violations : "cites"
+    violation_types ||--o{ violations : "classifies"
+
+    restaurants {
+        VARCHAR camis PK
+        VARCHAR name
+        VARCHAR boro
+        VARCHAR zipcode
+        VARCHAR cuisine
+        DATE latest_inspection
+        INTEGER latest_score
+        VARCHAR latest_grade
+    }
+    inspections {
+        INTEGER inspection_id PK
+        VARCHAR camis FK
+        DATE inspection_date
+        VARCHAR inspection_type
+        VARCHAR action
+        INTEGER score
+        VARCHAR grade
+    }
+    violations {
+        INTEGER violation_id PK
+        INTEGER inspection_id FK
+        VARCHAR violation_code FK
+        VARCHAR critical_flag
+    }
+    violation_types {
+        VARCHAR violation_code PK
+        VARCHAR violation_description
+        VARCHAR category
+    }
+```
+
+What one row means:
+
+- **restaurants**: one restaurant, identified by the city's restaurant ID (`camis`).
+- **inspections**: one inspection of one restaurant on one date, of one inspection type.
+- **violations**: one violation an inspector cited at one inspection.
+- **violation_types**: one violation code, with its official description and the plain category this project gives it.
+
 ## How to use it
 
 1. Open this folder in a terminal.

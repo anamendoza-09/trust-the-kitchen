@@ -294,17 +294,59 @@ def _(alt, mo, results):
     if results.height == 0:
         results_view = mo.callout(mo.md("No restaurants match. Try a wider area, another cuisine or fewer problems to avoid."), kind="info")
     else:
-        top = results.head(15)
-        chart = (
-            alt.Chart(top)
-            .mark_bar()
+        # The x-axis runs from 0 to a little past the worst score shown, and at least to 40 so all three zones show.
+        worst = results["latest_score"].max()
+        if worst is None:
+            worst = 0
+        axis_end = max(40, worst + 5)
+
+        # The city's grade zones: 0-13 is an A, 14-27 a B, 28 or more a C.
+        zones = [
+            {"start": 0, "end": 13.5, "label": "A  (0–13)", "middle": 6.75},
+            {"start": 13.5, "end": 27.5, "label": "B  (14–27)", "middle": 20.5},
+            {"start": 27.5, "end": axis_end, "label": "C  (28+)", "middle": (27.5 + axis_end) / 2},
+        ]
+        zone_colors = alt.Scale(domain=["A  (0–13)", "B  (14–27)", "C  (28+)"], range=["#c8e6c9", "#fff3c4", "#ffcdd2"])
+        x_scale = alt.Scale(domain=[0, axis_end], nice=False)
+
+        # Layer 1: shaded zones behind the dots.
+        bands = (
+            alt.Chart(alt.Data(values=zones))
+            .mark_rect(opacity=0.7)
             .encode(
-                x=alt.X("latest_score:Q", title="Latest inspection score (lower is better)"),
-                y=alt.Y("name:N", sort="x", title=None),
-                color=alt.Color("latest_grade:N", title="Grade", scale=alt.Scale(domain=["A", "B", "C"], range=["#2e7d32", "#f9a825", "#c62828"])),
-                tooltip=["name", "zipcode", "cuisine", "latest_score", "latest_grade", "latest_inspection"],
+                x=alt.X("start:Q", scale=x_scale, title="Latest inspection score (lower = fewer problems found)"),
+                x2="end:Q",
+                color=alt.Color("label:N", scale=zone_colors, legend=None),
             )
-            .properties(height=max(120, 22 * top.height), title=f"{results.height} restaurants with a clean record for what you chose")
+        )
+        # Layer 2: the grade letter written at the top of each zone.
+        band_labels = (
+            alt.Chart(alt.Data(values=zones))
+            .mark_text(baseline="bottom", dy=-4, fontWeight="bold", color="#555")
+            .encode(x=alt.X("middle:Q", scale=x_scale), y=alt.value(0), text="label:N")
+        )
+        # Layer 3: one dot per restaurant, best score at the top.
+        dots = (
+            alt.Chart(results)
+            .mark_circle(size=120, color="#263238", opacity=1)
+            .encode(
+                x=alt.X("latest_score:Q", scale=x_scale),
+                y=alt.Y("name:N", sort=alt.EncodingSortField("latest_score", order="ascending"), title=None),
+                tooltip=[
+                    alt.Tooltip("name:N", title="Restaurant"),
+                    alt.Tooltip("zipcode:N", title="ZIP"),
+                    alt.Tooltip("cuisine:N", title="Cuisine"),
+                    alt.Tooltip("latest_score:Q", title="Latest score"),
+                    alt.Tooltip("latest_inspection:T", title="Inspected on"),
+                ],
+            )
+        )
+        chart = (bands + band_labels + dots).properties(
+            height=max(120, 22 * results.height),
+            title=alt.Title(
+                f"The {results.height} best-scoring restaurants with none of the problems you chose to avoid",
+                subtitle="Each dot is one restaurant's latest inspection score. Lower is better; the shading shows the grade that score earns.",
+            ),
         )
         results_view = mo.vstack([
             chart,

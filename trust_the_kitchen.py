@@ -154,10 +154,16 @@ def _(ask_model, parse_json):
 def _(mo):
     mo.md("""
     # Trust the Kitchen NYC
-    Google and Beli tell you where the food is good. This tells you whether the kitchen is clean,
-    using every New York City health inspection from the last three years.
+    ### We dish the dirt, so you don't eat it.
+    Google and Beli tell you if the food is good. We tell you if the kitchen is clean, using every
+        NYC health inspection from the last three years.
 
-    Describe what you want, and the problems you want to avoid.
+    1. **Tell us what you are craving** in the box below, such as the food, the neighborhood, and the problems
+           you want to avoid. Then press **Find restaurants**.
+        2. **Compare the restaurants** on the chart. **Pick from the cleanest spots. ** Each dot is one restaurant's latest inspection score:
+           Lower is cleaner, and the shading shows the grade (A, B, or C) that score earns.
+        3. **Click a dot** to see that restaurant's full inspection history, then press
+           **Explain its record** for a plain-English summary.
     """)
     return
 
@@ -247,14 +253,26 @@ def _(con, params):
     # THE JOIN. restaurants -> inspections -> violations -> violation_types.
     # The subquery finds every restaurant cited for an avoided category in the window;
     # the outer query keeps the restaurants in the chosen area that are NOT in that list.
+    # Ranking: lowest score first. When scores tie, the most recent inspection comes first,
+    # because a clean result from last month says more than one from two years ago.
+    # The grade letters N, Z and P are turned into the city's words for them.
     FIND_SQL = """
         SELECT
+            ROW_NUMBER() OVER (
+                ORDER BY r.latest_score ASC NULLS LAST, r.latest_inspection DESC, r.name
+            ) AS rank,
             r.camis,
             r.name,
             r.zipcode,
             r.cuisine,
-            r.latest_grade,
             r.latest_score,
+            CASE COALESCE(r.latest_grade, 'none')
+                WHEN 'N' THEN 'Not yet graded'
+                WHEN 'Z' THEN 'Grade pending'
+                WHEN 'P' THEN 'Grade pending (reopened after a closure)'
+                WHEN 'none' THEN 'No grade at this inspection'
+                ELSE r.latest_grade
+            END AS latest_grade,
             r.latest_inspection
         FROM restaurants AS r
         WHERE (? = 'Any' OR r.boro = ?)
@@ -269,7 +287,7 @@ def _(con, params):
               WHERE i.inspection_date >= ?
                 AND list_contains(?, t.category)
           )
-        ORDER BY r.latest_score ASC NULLS LAST, r.name
+        ORDER BY rank
         LIMIT 25
     """
 
@@ -288,7 +306,8 @@ def _(con, params):
 
 
 @app.cell
-def _(alt, mo, results):
+def _(alt, mo, pl, results):
+    results_chart = None
     if results.height == 0:
         results_view = mo.callout(mo.md("No restaurants match. Try a wider area, another cuisine or fewer problems to avoid."), kind="info")
     else:
@@ -323,18 +342,31 @@ def _(alt, mo, results):
             .mark_text(baseline="bottom", dy=-4, fontWeight="bold", color="#555")
             .encode(x=alt.X("middle:Q", scale=x_scale), y=alt.value(0), text="label:N")
         )
+        # A click on a dot selects that restaurant. "clicked" is the name the next cell reads it by,
+        # and fields=["camis"] makes the click report the restaurant's ID.
+        click = alt.selection_point(name="clicked", fields=["camis"], on="click")
+
         # Layer 3: one dot per restaurant, best score at the top.
+        # The clicked dot stays dark and the others turn light grey; before any click, all are dark.
+        # Each row is labeled "1. NAME", "2. NAME", ... so two restaurants with the same name
+        # get their own rows, and the order on the chart is the same as the table's.
+        chart_rows = results.with_columns(
+            (pl.col("rank").cast(pl.String) + pl.lit(". ") + pl.col("name")).alias("label")
+        )
         dots = (
-            alt.Chart(results)
-            .mark_circle(size=120, color="#263238", opacity=1)
+            alt.Chart(chart_rows)
+            .mark_circle(size=140, opacity=1, cursor="pointer")
+            .add_params(click)
             .encode(
+                color=alt.condition(click, alt.value("#263238"), alt.value("#b0bec5")),
                 x=alt.X("latest_score:Q", scale=x_scale),
-                y=alt.Y("name:N", sort=alt.EncodingSortField("latest_score", order="ascending"), title=None),
+                y=alt.Y("label:N", sort=alt.EncodingSortField("rank", order="ascending"), title=None),
                 tooltip=[
                     alt.Tooltip("name:N", title="Restaurant"),
                     alt.Tooltip("zipcode:N", title="ZIP"),
                     alt.Tooltip("cuisine:N", title="Cuisine"),
                     alt.Tooltip("latest_score:Q", title="Latest score"),
+                    alt.Tooltip("latest_grade:N", title="Grade"),
                     alt.Tooltip("latest_inspection:T", title="Inspected on"),
                 ],
             )
@@ -343,14 +375,86 @@ def _(alt, mo, results):
             height=max(120, 22 * results.height),
             title=alt.Title(
                 f"The {results.height} best-scoring restaurants with none of the problems you chose to avoid",
-                subtitle="Each dot is one restaurant's latest inspection score. Lower is better; the shading shows the grade that score earns.",
+                subtitle=[
+                    "Each dot is one restaurant's latest inspection score. Lower is better; the shading shows the grade that score earns.",
+                    "Click a dot to see that restaurant's inspection history below.",
+                ],
             ),
         )
+        # mo.ui.altair_chart makes the chart clickable and lets other cells read the click.
+        # chart_selection=False and legend_selection=False stop marimo adding its own selections,
+        # so the click above is the only one.
+        results_chart = mo.ui.altair_chart(chart, chart_selection=False, legend_selection=False)
         results_view = mo.vstack([
-            chart,
+            results_chart,
             mo.ui.table(results.drop("camis"), selection=None, page_size=10),
         ])
     results_view
+    return (results_chart,)
+
+
+@app.cell
+def _(mo, results, results_chart):
+    # Which restaurant the person clicked in the chart. Both stay None until they click a dot.
+    picked_camis = None
+    picked_name = None
+    if results_chart is not None:
+        # selections looks like {"clicked": {"camis": ["50103070"], ...}} after a click,
+        # and has no "camis" before a click or after clicking empty space.
+        clicked = results_chart.selections.get("clicked", {})
+        clicked_ids = clicked.get("camis", [])
+        if len(clicked_ids) > 0:
+            picked_camis = str(clicked_ids[0])
+            for _row in results.iter_rows(named=True):
+                if _row["camis"] == picked_camis:
+                    picked_name = f"{_row['name']} ({_row['zipcode']})"
+
+    explain_button = mo.ui.run_button(label="Explain its record")
+    if picked_name is not None:
+        pick_view = mo.hstack([mo.md(f"### {picked_name}"), explain_button], justify="start", align="center")
+    else:
+        pick_view = mo.md("")
+    pick_view
+    return explain_button, picked_camis, picked_name
+
+
+@app.cell
+def _(con, picked_camis):
+    HISTORY_SQL = """
+        SELECT i.inspection_date, i.inspection_type, i.score,
+               CASE COALESCE(i.grade, 'none')
+                   WHEN 'N' THEN 'Not yet graded'
+                   WHEN 'Z' THEN 'Grade pending'
+                   WHEN 'P' THEN 'Grade pending (reopened after a closure)'
+                   WHEN 'none' THEN 'No grade at this inspection'
+                   ELSE i.grade
+               END AS grade,
+               t.category, t.violation_description
+        FROM inspections AS i
+        LEFT JOIN violations AS v ON v.inspection_id = i.inspection_id
+        LEFT JOIN violation_types AS t ON t.violation_code = v.violation_code
+        WHERE i.camis = ?
+        ORDER BY i.inspection_date DESC
+    """
+    history = None
+    if picked_camis is not None:
+        history = con.execute(HISTORY_SQL, [picked_camis]).pl()
+    return (history,)
+
+
+@app.cell
+def _(explain_button, explain_history, history, mo, picked_name):
+    if history is None:
+        history_view = mo.md("")
+    else:
+        explanation = mo.md("Press **Explain its record** for a plain-English summary.")
+        if explain_button.value:
+            try:
+                explanation = mo.callout(mo.md(explain_history(picked_name, history.to_dicts())), kind="success")
+            except Exception as error:
+                explanation = mo.callout(mo.md(f"The AI step failed ({error})."), kind="warn")
+        history_view = mo.vstack([explanation, mo.ui.table(history, selection=None, page_size=10)])
+    history_view
     return
 
 
@@ -395,50 +499,6 @@ def _(alt, by_category, mo):
             .properties(title="What inspectors found most often here (all restaurants, same filters)")
         )
     category_view
-    return
-
-
-@app.cell
-def _(mo, results):
-    options = {}
-    for _row in results.iter_rows(named=True):
-        options[f"{_row['name']} ({_row['zipcode']})"] = _row["camis"]
-    pick = mo.ui.dropdown(options, label="Look closer at a restaurant")
-    explain_button = mo.ui.run_button(label="Explain its record")
-    mo.hstack([pick, explain_button], justify="start") if options else mo.md("")
-    return explain_button, pick
-
-
-@app.cell
-def _(con, pick):
-    HISTORY_SQL = """
-        SELECT i.inspection_date, i.inspection_type, i.score, i.grade,
-               t.category, t.violation_description
-        FROM inspections AS i
-        LEFT JOIN violations AS v ON v.inspection_id = i.inspection_id
-        LEFT JOIN violation_types AS t ON t.violation_code = v.violation_code
-        WHERE i.camis = ?
-        ORDER BY i.inspection_date DESC
-    """
-    history = None
-    if pick.value is not None:
-        history = con.execute(HISTORY_SQL, [pick.value]).pl()
-    return (history,)
-
-
-@app.cell
-def _(explain_button, explain_history, history, mo, pick):
-    if history is None:
-        history_view = mo.md("")
-    else:
-        explanation = mo.md("Press **Explain its record** for a plain-English summary.")
-        if explain_button.value:
-            try:
-                explanation = mo.callout(mo.md(explain_history(pick.selected_key, history.to_dicts())), kind="success")
-            except Exception as error:
-                explanation = mo.callout(mo.md(f"The AI step failed ({error})."), kind="warn")
-        history_view = mo.vstack([explanation, mo.ui.table(history, selection=None, page_size=10)])
-    history_view
     return
 
 

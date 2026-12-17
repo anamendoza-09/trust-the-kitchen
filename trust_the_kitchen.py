@@ -259,7 +259,11 @@ def _(con, params):
     FIND_SQL = """
         SELECT
             ROW_NUMBER() OVER (
-                ORDER BY r.latest_score ASC NULLS LAST, r.latest_inspection DESC, r.name
+                                ORDER BY
+                        CASE WHEN r.latest_grade IN ('A', 'B', 'C') THEN 0 ELSE 1 END,
+                        r.latest_score ASC NULLS LAST,
+                        r.latest_inspection DESC,
+                        r.name
             ) AS rank,
             r.camis,
             r.name,

@@ -27,7 +27,7 @@ To run it on your own computer instead: `uv sync`, then `uv run python db/build.
 
 ## The person who tried it
 
-TODO (in your own words): who Jose Salazar is, what he typed and clicked, what he asked or got stuck on, and what you changed afterward.
+TODO (in your own words): who Jose Salazar is, what he typed and clicked, what he asked or got stuck on, and what you changed afterward. Jose Salazar, an often visitor of New York typed "Carribean food in Manhattan with no mice", and got an error message, no options showed uo for him until he edited the dropdowns manually. After his feedback, I went and edited the AI portion to make sure it was reading all possisble requests that it could receive, and after that fix, he was able to type it again and received food options. He then later tried  "Mexican food in Manhattan with no roaches pls" he received various option (top 25) and clicked on the dot he was interested in learning more about, and got to read the restaurant's insepction history.
 
 ## How I know these numbers are right
 
